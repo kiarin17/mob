@@ -31,15 +31,17 @@ const handleLogin = async () => {
     try {
         const data = await loginEmployee(login.trim(), password);
 
-        console.log('Токен:', data.token);
+
         console.log('Сотрудник:', data.employee);
 
-        if (data.employee.role === 'waiter') {
+  if (data.employee.role === 'waiter') {
     navigation.replace('Waiter', {
         waiterId: data.employee.id,
     });
 } else if (data.employee.role === 'cook') {
-    navigation.replace('Cook');
+    navigation.replace('Cook', {
+        token: data.token,
+    });
 }
 
     } catch (error) {
