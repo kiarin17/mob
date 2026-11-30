@@ -1,6 +1,8 @@
 
 import React, { useState } from 'react';
 import { loginEmployee } from '../services/api';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
 import {
     View,
     Text,
@@ -13,12 +15,14 @@ import {
     ScrollView,
 } from 'react-native';
 
-export default function LoginScreen() {
+type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
+
+export default function LoginScreen({ navigation }: Props) {
     const [login, setLogin] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = async () => {
+const handleLogin = async () => {
     if (!login.trim() || !password.trim()) {
         alert('Введите логин и пароль');
         return;
@@ -27,14 +31,16 @@ export default function LoginScreen() {
     try {
         const data = await loginEmployee(login.trim(), password);
 
-        alert(
-            `Добро пожаловать!\nРоль: ${
-                data.employee.role === 'waiter' ? 'Официант' : 'Повар'
-            }`
-        );
-
         console.log('Токен:', data.token);
         console.log('Сотрудник:', data.employee);
+
+        if (data.employee.role === 'waiter') {
+    navigation.replace('Waiter', {
+        waiterId: data.employee.id,
+    });
+} else if (data.employee.role === 'cook') {
+    navigation.replace('Cook');
+}
 
     } catch (error) {
         if (error instanceof Error) {
