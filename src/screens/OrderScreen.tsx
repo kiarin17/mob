@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     Alert,
+    TextInput,
 } from 'react-native';
 
 import {
@@ -15,6 +16,7 @@ import {
     getDishes,
     createOrder,
 } from '../services/api';
+
 import type { Category, Dish } from '../services/api';
 
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -28,6 +30,7 @@ interface CartItem {
     name: string;
     price: number;
     quantity: number;
+    comment: string;
 }
 
 export default function OrderScreen({ route, navigation }: Props) {
@@ -37,6 +40,7 @@ export default function OrderScreen({ route, navigation }: Props) {
     const [dishes, setDishes] = useState<Dish[]>([]);
 
     const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
 
     const [cart, setCart] = useState<CartItem[]>([]);
 
@@ -55,9 +59,6 @@ export default function OrderScreen({ route, navigation }: Props) {
             setCategories(categoriesData);
             setDishes(dishesData);
 
-            if (categoriesData.length > 0) {
-                setSelectedCategory(categoriesData[0].category_ID);
-            }
         } catch (err) {
             setError('Не удалось загрузить меню');
         } finally {
@@ -69,12 +70,24 @@ export default function OrderScreen({ route, navigation }: Props) {
         loadMenu();
     }, []);
 
-    // Блюда выбранной категории
-    const filteredDishes = dishes.filter(
-        dish =>
-            dish.category_ID === selectedCategory &&
+    // Фильтрация блюд по категории и поисковому запросу
+    const filteredDishes = dishes.filter(dish => {
+        const matchesCategory =
+            selectedCategory === null ||
+            dish.category_ID === selectedCategory;
+
+        const query = searchQuery.trim().toLowerCase();
+
+        const matchesSearch =
+            dish.dish_name.toLowerCase().includes(query) ||
+            (dish.description || '').toLowerCase().includes(query);
+
+        return (
+            matchesCategory &&
+            matchesSearch &&
             dish.is_available === 1
-    );
+        );
+    });
 
     // Добавление блюда в корзину
     const addToCart = (dish: Dish) => {
@@ -98,6 +111,7 @@ export default function OrderScreen({ route, navigation }: Props) {
                     name: dish.dish_name,
                     price: Number(dish.price),
                     quantity: 1,
+                    comment: '',
                 },
             ];
         });
@@ -113,6 +127,17 @@ export default function OrderScreen({ route, navigation }: Props) {
                         : item
                 )
                 .filter(item => item.quantity > 0)
+        );
+    };
+
+    // Изменение комментария к блюду
+    const changeComment = (dishId: number, comment: string) => {
+        setCart(previousCart =>
+            previousCart.map(item =>
+                item.dishId === dishId
+                    ? { ...item, comment }
+                    : item
+            )
         );
     };
 
@@ -144,6 +169,7 @@ export default function OrderScreen({ route, navigation }: Props) {
             const items = cart.map(item => ({
                 dish_id: item.dishId,
                 quantity: item.quantity,
+                comment: item.comment.trim() || null,
             }));
 
             // Отправляем заказ на сервер
@@ -187,6 +213,7 @@ export default function OrderScreen({ route, navigation }: Props) {
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContent}
+                keyboardShouldPersistTaps="handled"
             >
                 {/* Шапка */}
                 <View style={styles.header}>
@@ -233,12 +260,55 @@ export default function OrderScreen({ route, navigation }: Props) {
                     </View>
                 ) : (
                     <>
+                        {/* Поиск по меню */}
+                        <View style={styles.searchContainer}>
+                            <Text style={styles.searchIcon}>⌕</Text>
+
+                            <TextInput
+                                style={styles.searchInput}
+                                placeholder="Найти блюдо..."
+                                placeholderTextColor="#A18B78"
+                                value={searchQuery}
+                                onChangeText={setSearchQuery}
+                                autoCapitalize="none"
+                                returnKeyType="search"
+                            />
+
+                            {searchQuery.length > 0 && (
+                                <TouchableOpacity
+                                    onPress={() => setSearchQuery('')}
+                                >
+                                    <Text style={styles.clearSearch}>×</Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
                         {/* Категории */}
                         <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}
                             style={styles.categories}
                         >
+                            {/* Все блюда */}
+                            <TouchableOpacity
+                                style={[
+                                    styles.categoryButton,
+                                    selectedCategory === null &&
+                                        styles.selectedCategory,
+                                ]}
+                                onPress={() => setSelectedCategory(null)}
+                            >
+                                <Text
+                                    style={[
+                                        styles.categoryText,
+                                        selectedCategory === null &&
+                                            styles.selectedCategoryText,
+                                    ]}
+                                >
+                                    Все блюда
+                                </Text>
+                            </TouchableOpacity>
+
                             {categories.map(category => {
                                 const isSelected =
                                     selectedCategory === category.category_ID;
@@ -257,7 +327,8 @@ export default function OrderScreen({ route, navigation }: Props) {
                                         <Text
                                             style={[
                                                 styles.categoryText,
-                                                isSelected && styles.selectedCategoryText,
+                                                isSelected &&
+                                                    styles.selectedCategoryText,
                                             ]}
                                         >
                                             {category.category_name}
@@ -298,7 +369,7 @@ export default function OrderScreen({ route, navigation }: Props) {
 
                         {filteredDishes.length === 0 && (
                             <Text style={styles.emptyText}>
-                                В этой категории пока нет блюд
+                                Блюда не найдены
                             </Text>
                         )}
                     </>
@@ -332,6 +403,19 @@ export default function OrderScreen({ route, navigation }: Props) {
                                     <Text style={styles.cartItemPrice}>
                                         {(item.price * item.quantity).toFixed(0)} ₽
                                     </Text>
+
+                                    {/* Комментарий к блюду */}
+                                    <TextInput
+                                        style={styles.commentInput}
+                                        placeholder="Комментарий к блюду (необязательно)"
+                                        placeholderTextColor="#A18B78"
+                                        value={item.comment}
+                                        onChangeText={(text) =>
+                                            changeComment(item.dishId, text)
+                                        }
+                                        multiline
+                                        maxLength={500}
+                                    />
                                 </View>
 
                                 <View style={styles.quantityControls}>
@@ -377,7 +461,8 @@ export default function OrderScreen({ route, navigation }: Props) {
                     <TouchableOpacity
                         style={[
                             styles.orderButton,
-                            (cart.length === 0 || sending) && styles.disabledButton,
+                            (cart.length === 0 || sending) &&
+                                styles.disabledButton,
                         ]}
                         onPress={handleOrder}
                         disabled={cart.length === 0 || sending}
@@ -475,6 +560,36 @@ const styles = StyleSheet.create({
         color: '#8A5A50',
         fontWeight: '600',
     },
+
+    // Поиск
+    searchContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#FAF6F0',
+        borderWidth: 1,
+        borderColor: '#B99A66',
+        borderRadius: 8,
+        paddingHorizontal: 13,
+        marginTop: 18,
+        marginBottom: 5,
+    },
+    searchIcon: {
+        color: '#8C6D54',
+        fontSize: 25,
+        marginRight: 9,
+    },
+    searchInput: {
+        flex: 1,
+        color: '#571A24',
+        fontSize: 14,
+        paddingVertical: 12,
+    },
+    clearSearch: {
+        color: '#681F2A',
+        fontSize: 25,
+        paddingHorizontal: 5,
+    },
+
     categories: {
         marginTop: 15,
         marginBottom: 15,
@@ -591,6 +706,18 @@ const styles = StyleSheet.create({
         color: '#806D5D',
         fontSize: 12,
         marginTop: 5,
+    },
+    commentInput: {
+        backgroundColor: '#F2E8DA',
+        borderWidth: 1,
+        borderColor: '#D8C6AD',
+        borderRadius: 6,
+        padding: 10,
+        marginTop: 10,
+        color: '#571A24',
+        fontSize: 12,
+        minHeight: 40,
+        textAlignVertical: 'top',
     },
     quantityControls: {
         flexDirection: 'row',

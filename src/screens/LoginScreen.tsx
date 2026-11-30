@@ -1,8 +1,5 @@
-
 import React, { useState } from 'react';
-import { loginEmployee } from '../services/api';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RootStackParamList } from '../navigation/types';
+
 import {
     View,
     Text,
@@ -15,6 +12,14 @@ import {
     ScrollView,
 } from 'react-native';
 
+import { loginEmployee, registerPushToken } from '../services/api';
+import { registerForPushNotifications } from '../services/notifications';
+
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
+import { ImageBackground } from 'react-native';
+
+
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: Props) {
@@ -22,36 +27,68 @@ export default function LoginScreen({ navigation }: Props) {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
 
-const handleLogin = async () => {
-    if (!login.trim() || !password.trim()) {
-        alert('Введите логин и пароль');
-        return;
-    }
-
-    try {
-        const data = await loginEmployee(login.trim(), password);
-
-
-        console.log('Сотрудник:', data.employee);
-
-  if (data.employee.role === 'waiter') {
-    navigation.replace('Waiter', {
-        waiterId: data.employee.id,
-    });
-} else if (data.employee.role === 'cook') {
-    navigation.replace('Cook', {
-        token: data.token,
-    });
-}
-
-    } catch (error) {
-        if (error instanceof Error) {
-            alert(error.message);
-        } else {
-            alert('Не удалось подключиться к серверу');
+    const handleLogin = async () => {
+        if (!login.trim() || !password.trim()) {
+            alert('Введите логин и пароль');
+            return;
         }
-    }
-};
+
+        try {
+            // Авторизация сотрудника
+            const data = await loginEmployee(login.trim(), password);
+
+            console.log('Сотрудник:', data.employee);
+
+            if (data.employee.role === 'waiter') {
+
+                // Получаем push-токен устройства
+                const pushToken = await registerForPushNotifications();
+
+                console.log('Push-токен официанта:', pushToken);
+
+                // Сохраняем push-токен на сервере
+                if (pushToken) {
+                    try {
+                        const result = await registerPushToken(
+                            pushToken,
+                            data.token
+                        );
+
+                        console.log(result.message);
+
+                    } catch (error) {
+                        console.log(
+                            'Ошибка сохранения push-токена:',
+                            error
+                        );
+                    }
+                }
+
+                // Переходим на экран официанта
+                navigation.replace('Waiter', {
+                    waiterId: data.employee.id,
+                    token: data.token,
+                });
+
+            } else if (data.employee.role === 'cook') {
+
+                // Переходим на экран повара
+                navigation.replace('Cook', {
+                    token: data.token,
+                });
+
+            } else {
+                alert('Неизвестная роль сотрудника');
+            }
+
+        } catch (error) {
+            if (error instanceof Error) {
+                alert(error.message);
+            } else {
+                alert('Не удалось подключиться к серверу');
+            }
+        }
+    };
 
     return (
         <SafeAreaView style={styles.safeArea}>
@@ -127,7 +164,9 @@ const handleLogin = async () => {
                                 />
 
                                 <TouchableOpacity
-                                    onPress={() => setShowPassword(!showPassword)}
+                                    onPress={() =>
+                                        setShowPassword(!showPassword)
+                                    }
                                 >
                                     <Text style={styles.showPassword}>
                                         {showPassword ? 'Скрыть' : 'Показать'}

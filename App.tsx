@@ -6,6 +6,7 @@ import LoginScreen from './src/screens/LoginScreen';
 import WaiterScreen from './src/screens/WaiterScreen';
 import CookScreen from './src/screens/CookScreen';
 import OrderScreen from './src/screens/OrderScreen';
+import WaiterOrdersScreen from './src/screens/WaiterOrdersScreen';
 
 import { RootStackParamList } from './src/navigation/types';
 
@@ -39,6 +40,14 @@ export default function App() {
                     name="Order"
                     component={OrderScreen}
                 />
+
+                <Stack.Screen
+    name="WaiterOrders"
+    component={WaiterOrdersScreen}
+    options={{
+        headerShown: false,
+    }}
+/>
             </Stack.Navigator>
         </NavigationContainer>
     );
